@@ -1,3 +1,77 @@
+# NariQ on Vulkan: AMD RDNA4 on Windows
+
+This fork of [nari-labs/nari-llama.cpp](https://github.com/nari-labs/nari-llama.cpp) runs the NariQ trellis-coded
+[Qwen3.8-27B GGUFs](https://huggingface.co/nari-labs/Qwen3.8-27B-NariQ-GGUF) on the **Vulkan** backend, tested on an
+**AMD Radeon RX 9070 (RDNA4, 16 GB) with the AMD proprietary Windows driver** (Adrenalin 26.11.2). The upstream
+release targets Linux and NVIDIA (CUDA); this one needs neither.
+
+## Where the code is
+
+| Branch | Contents |
+|---|---|
+| [`nariq-vulkan-rdna4`](https://github.com/Filters83/rx7900-xtx/tree/nariq-vulkan-rdna4) in Filters83/rx7900-xtx | Everything: Vulkan Trellis operators, DFlash2 draft support and all the RDNA4 optimizations. **Use this one**; the numbers below come from it. |
+| [`nariq-vulkan-pr`](https://github.com/Filters83/nariq-vulkan-pr/tree/nariq-vulkan-pr) (this repository) | The base Vulkan support, proposed to Nari Labs in [nari-labs/nari-llama.cpp#9](https://github.com/nari-labs/nari-llama.cpp/pull/9). |
+| `nariq/b12431` (this page) | Nari Labs' code, unchanged apart from this section. |
+
+## Performance
+
+RX 9070, KV cache q4_0, flash attention, batch and micro-batch 512. Unsloth = Qwen3.8-27B UD-Q2_K_XL on the same
+binary, for comparison.
+
+**llama-bench** (no draft):
+
+| | NariQ 3.0 bpw | Unsloth UD-Q2_K_XL |
+|---|---|---|
+| Prefill pp512 | 1213 t/s | 1160 t/s |
+| Prefill pp512 at 32K context | 822 t/s | 796 t/s |
+| Generation tg64 | 30.1 t/s | 39.4 t/s |
+
+**llama-server with the DFlash2 draft** (NariQ: 6 tokens at temp 0.8; Unsloth: 3 tokens at temp 1.0), 112K context:
+
+| | NariQ | Unsloth |
+|---|---|---|
+| Generation, chat | 68-73 t/s | 107-109 t/s |
+| Generation, 32K prompt | 66 t/s | 106 t/s |
+| Prefill, 32K prompt | 896 t/s (35.9 s) | 898 t/s (35.8 s) |
+| Short prompt (153 tokens) | ~0.65 s | ~1.2 s |
+
+NariQ generation is compute-bound: every weight is rebuilt from its trellis state for each token, so the draft model
+matters a lot (verifying 7 tokens costs ~1.25× one token). With 112K context and the draft the server uses ~14.5 GB of
+VRAM: keep other GPU-heavy programs (e.g. a browser with heavy tabs) closed.
+
+## Quick start (Windows, AMD GPU with Vulkan)
+
+Requires Visual Studio with the C++ toolchain and the [Vulkan SDK](https://vulkan.lunarg.com/).
+
+```
+git clone -b nariq-vulkan-rdna4 https://github.com/Filters83/rx7900-xtx.git
+cd rx7900-xtx
+scripts\build-vulkan-windows.cmd
+```
+
+Download `Qwen3.8-27B-NariQ-3.0bpw.gguf` (and optionally `Qwen3.8-27B-NariQ-mmproj-BF16.gguf` for vision) from
+[nari-labs/Qwen3.8-27B-NariQ-GGUF](https://huggingface.co/nari-labs/Qwen3.8-27B-NariQ-GGUF), and the DFlash2 draft
+`Qwen3.8-27B-DFlash2-Q4_K_M.gguf`. Then:
+
+```
+build\bin\llama-server --model Qwen3.8-27B-NariQ-3.0bpw.gguf --device Vulkan0 --n-gpu-layers 99 ^
+  --ctx-size 114688 --flash-attn on --cache-type-k q4_0 --cache-type-v q4_0 --batch-size 512 --ubatch-size 512 ^
+  --spec-type draft-dflash --spec-draft-model Qwen3.8-27B-DFlash2-Q4_K_M.gguf --spec-draft-device Vulkan0 ^
+  --spec-draft-ngl 99 --spec-draft-type-k q4_0 --spec-draft-type-v q4_0 ^
+  --spec-draft-n-max 6 --spec-draft-temp 0.8 --spec-accept rejection -bs --spec-draft-vocab 65536 --jinja
+```
+
+The full recommended command (sampling, vision projector, checkpoints), the list of optimizations and the environment
+variables that switch each one off are in
+[nariq/VULKAN-RDNA4.md](https://github.com/Filters83/rx7900-xtx/blob/nariq-vulkan-rdna4/nariq/VULKAN-RDNA4.md).
+
+Not affiliated with Nari Labs: problems with the Vulkan build belong in the
+[rx7900-xtx issues](https://github.com/Filters83/rx7900-xtx/issues), not in Nari Labs' repository.
+
+---
+
+*Below: the original Nari Labs README.*
+
 # nari-llama.cpp
 
 The Nari Labs fork of [llama.cpp](https://github.com/ggml-org/llama.cpp) that runs the NariQ trellis-coded

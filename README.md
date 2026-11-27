@@ -41,6 +41,11 @@ VRAM: keep other GPU-heavy programs (e.g. a browser with heavy tabs) closed.
 
 ## Quick start (Windows, AMD GPU with Vulkan)
 
+**Ready to use, no compiler needed:** [Windows x64 zip](https://github.com/Filters83/rx7900-xtx/releases/tag/nariq-vulkan-rdna4-a2339cffe), with `run-nariq-server.cmd` that starts
+the server with the tested settings (put the GGUF files in its `models` folder).
+
+To build it yourself instead:
+
 Requires Visual Studio with the C++ toolchain and the [Vulkan SDK](https://vulkan.lunarg.com/).
 
 ```
